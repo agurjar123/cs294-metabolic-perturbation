@@ -14,10 +14,50 @@ Data: genome-scale CRISPRi Perturb-seq in primary human CD4+ T cells
 
 ## Setup
 
+Dependencies are managed with [uv](https://docs.astral.sh/uv/) and pinned in `uv.lock`.
+
+Local:
+
 ```bash
-conda create -n metpert python=3.11 -y
-conda activate metpert
-pip install -e ".[dev]"
+uv sync --extra dev
+uv run pytest
+```
+
+On Savio (once, from a login node):
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+git clone git@github.com:agurjar123/cs294-metabolic-perturbation.git && cd cs294-metabolic-perturbation
+source scripts/slurm/env.sh   # puts the venv, uv cache and data under /global/scratch/users/$USER/metpert
+uv sync
+```
+
+Submitting jobs:
+
+```bash
+export SBATCH_ACCOUNT=fc_yourproject
+sbatch scripts/slurm/cpu.sbatch python scripts/preprocess.py ...
+sbatch scripts/slurm/gpu.sbatch python scripts/train.py ...
+```
+
+The job scripts run any command inside the locked environment. GPU type, partition
+and QoS options are documented at the top of `scripts/slurm/gpu.sbatch`. Logs go to `logs/`.
+
+After changing dependencies in `pyproject.toml`, run `uv lock` and commit `uv.lock`.
+
+## Flow matching model
+
+The current model is the simplest conditional flow matching setup: an MLP over
+`concat[x_t, t_emb, m_ctrl, b_ctrl, proj(gene_emb)]` that predicts velocity
+(`src/metpert/models/velocity_mlp.py`), with the loss and Euler sampler in
+`src/metpert/models/flow.py`. Convention: `t=0` noise, `t=1` data,
+`x_t = (1-t)*noise + t*m_pert`, target `m_pert - noise`.
+
+Training reads a torch file of precomputed latents (format in the docstring of
+`scripts/train.py`):
+
+```bash
+uv run python scripts/train.py --data data/processed/train.pt
 ```
 
 ## Layout
@@ -30,6 +70,7 @@ src/metpert/
   eval/       reaction-activity delta metrics (MSE, Pearson, top-k overlap)
 configs/      experiment configs
 scripts/      entry points (preprocess, train, evaluate)
+  slurm/      Savio job scripts
 notebooks/    exploration
 tests/
 data/         local data and weights (git-ignored)

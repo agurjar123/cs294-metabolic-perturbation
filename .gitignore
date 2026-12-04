@@ -33,3 +33,7 @@ runs/
 
 # Secrets
 .env
+
+# Slurm logs
+logs/*
+!logs/.gitkeep
